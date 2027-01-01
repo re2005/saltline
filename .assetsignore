@@ -1,0 +1,5 @@
+# Only the game itself goes online.
+*
+!index.html
+!*.js
+*.test.js

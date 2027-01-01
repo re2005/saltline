@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saltline BMX run</title>
+<meta name="claude:search" content="Saltline is an original side-scrolling BMX game played in the browser with keyboard or touch. The player rides from a lighthouse headland through an old cannery and out along a pier at dusk, hopping obstacles, landing flips and tricks for points and racing a 100 second clock. Realistic 3D coastal scenery with sun, sea and shadows, a mustard-jacket rider, and synthesised music. Retro-style beach sports arcade game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@500;600&family=Shrikhand&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#12283a;--cream:#fff3d9;--coral:#e4573d;--teal:#0f7680;--sun:#f0b93a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#16323c;color:var(--cream);font:500 17px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+#game{position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#film{position:absolute;inset:0;pointer-events:none}
+[hidden]{display:none!important}
+h1,h2{font:400 clamp(44px,9vmin,92px)/.95 Shrikhand,Georgia,serif;margin:0;text-shadow:0 .05em 0 var(--ink)}
+button{font:700 20px/1 "Barlow Condensed",sans-serif;color:var(--cream);border:0;border-radius:10px;min-height:48px;padding:0 20px;background:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.go{background:var(--coral);font-size:26px;min-height:60px;padding:0 34px;box-shadow:0 5px 0 #8f2d1d}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #8f2d1d}
+
+.hud{position:absolute;inset:0;pointer-events:none;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));font:700 clamp(24px,4.6vmin,42px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(12px,3vw,36px);align-items:center}
+.bar b{background:var(--ink);padding:.28em .5em .32em;border-radius:10px;font-weight:700}
+#clock.low{background:var(--coral)}
+.track{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#77a845 0 33.4%,#d9785a 33.4% 70.7%,#5b3b86 70.7%);box-shadow:0 0 0 4px var(--ink)}
+.track i{position:absolute;top:50%;left:0;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--sun);border:4px solid var(--ink)}
+#call{position:absolute;left:0;right:0;top:19%;text-align:center;text-shadow:0 2px 0 var(--ink),0 0 14px rgba(10,20,40,.75);padding:0 16px}
+#call strong{display:block;font:400 clamp(26px,6vmin,60px)/1.05 Shrikhand,Georgia,serif;overflow-wrap:anywhere}
+#call span{display:block;margin-top:.2em;color:#ffdf86}
+#call.pop{animation:pop .28s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}60%{transform:scale(1.07)}}
+.top{position:absolute;right:max(18px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + clamp(48px,8vmin,76px));display:flex;gap:8px;z-index:3}
+.top button{min-width:48px;font-size:17px;padding:0 14px}
+
+.panel{position:absolute;inset:0;display:grid;align-content:center;justify-items:start;gap:18px;padding:20px max(5vw,20px);overflow:auto;z-index:2}
+.card{background:var(--ink);border-radius:18px;padding:clamp(18px,3vmin,30px);width:min(440px,100%)}
+#title p{margin:0;max-width:30em;text-shadow:0 1px 8px rgba(8,30,44,.9);font-weight:600}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0 0 20px;align-items:center}
+dt{display:flex;gap:5px}dd{margin:0}
+kbd{font:700 17px/1 "Barlow Condensed",sans-serif;background:var(--cream);color:var(--ink);border-radius:6px;padding:7px 9px 8px;min-width:32px;text-align:center;box-shadow:0 3px 0 #b9a77f}
+#title .touchhelp{display:none;margin:0 0 18px;text-shadow:none}
+#done,#paused{justify-items:center;background:rgba(10,22,38,.55)}
+#done h2,#paused h2{font-size:clamp(36px,7vmin,60px);text-shadow:none;margin-bottom:12px}
+#done dl{grid-template-columns:minmax(0,1fr) auto;font-size:18px}#done dd{font:700 24px/1 "Barlow Condensed",sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+#done .sum{font-size:22px;font-weight:600;border-top:2px solid rgba(255,243,217,.3);padding-top:12px}#done dd.sum{font-size:44px;color:#ffdf86}
+#done p{margin:0 0 16px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+
+.pads{position:absolute;inset:auto 0 0;display:none;justify-content:space-between;align-items:end;gap:12px;padding:0 max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));z-index:1;pointer-events:none}
+.pads div{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,auto))}
+.pads button{pointer-events:auto;touch-action:none;min-height:58px;min-width:72px;padding:0 10px;background:rgba(18,40,58,.72);font-size:18px;border:2px solid rgba(255,243,217,.55)}
+.pads button.on{background:var(--teal)}
+.pads .big{grid-column:span 2;min-height:72px;background:rgba(228,87,61,.85);font-size:24px}
+@media(pointer:coarse){.touch .pads{display:flex}#title dl{display:none}#title .touchhelp{display:block}}
+@media(max-height:520px){h1{font-size:44px}.panel{gap:10px;padding-block:10px;align-content:start}#title p.lead{display:none}.card{padding:14px 18px}dl{margin-bottom:12px;gap:5px 14px}.pads button{min-height:48px}.pads .big{min-height:52px}#call{top:24%}}
+@media(max-width:600px){.top button{font-size:16px}#title{align-content:start;padding-top:64px}}
+@media(prefers-reduced-motion:reduce){#call.pop{animation:none}}
+</style>
+</head>
+<body>
+<main id="game">
+  <canvas id="view" role="img" aria-label="Side view of a BMX rider on a coastal course"></canvas>
+  <div id="film"></div>
+
+  <div class="hud" id="hud" hidden>
+    <div class="bar"><b id="clock" role="timer" aria-label="Seconds left">100.0</b><div class="track" aria-hidden="true"><i id="dot"></i></div><b id="score" aria-label="Score">0</b></div>
+    <div id="call" role="status"></div>
+  </div>
+  <div class="top"><button id="pause" type="button" hidden>Pause</button><button id="mute" type="button" aria-pressed="false">Sound on</button></div>
+
+  <div class="pads" id="pads" hidden>
+    <div><button type="button" data-hold="up">Lean back</button><button type="button" data-hold="down">Lean in</button><button type="button" data-hold="brake" style="grid-column:span 2">Brake</button></div>
+    <div><button type="button" data-trick="bars">Barspin</button><button type="button" data-trick="whip">Tailwhip</button><button type="button" data-trick="super" style="grid-column:span 2">Superman</button><button type="button" class="big" data-hop>Hop</button></div>
+  </div>
+
+  <section class="panel" id="title">
+    <h1>Saltline</h1>
+    <p class="lead">Lighthouse to pier by bike, in 100 seconds. Land tricks for points, and mix them up: repeats pay less.</p>
+    <div class="card">
+      <dl>
+        <dt><kbd>→</kbd><kbd>←</kbd></dt><dd>Pedal, brake</dd>
+        <dt><kbd>Space</kbd></dt><dd>Hop, higher off a lip</dd>
+        <dt><kbd>↑</kbd></dt><dd>Wheelie, or backflip in the air</dd>
+        <dt><kbd>↓</kbd></dt><dd>Frontflip in the air</dd>
+        <dt><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd></dt><dd>Barspin, tailwhip, superman</dd>
+      </dl>
+      <p class="touchhelp">You pedal by yourself. Hop over obstacles and off ramps, then tap tricks in the air and finish them before you land. Hold Lean back or Lean in to flip. On the ground, a short Lean back is a wheelie.</p>
+      <button class="go" id="start" type="button">Ride</button>
+    </div>
+  </section>
+
+  <section class="panel" id="paused" role="dialog" aria-labelledby="ph" hidden>
+    <div class="card"><h2 id="ph">Paused</h2><div class="row"><button class="go" id="resume" type="button">Keep riding</button><button id="restart" type="button">Start over</button></div></div>
+  </section>
+
+  <section class="panel" id="done" role="dialog" aria-labelledby="rank" hidden>
+    <div class="card">
+      <h2 id="rank"></h2><p id="verdict"></p>
+      <dl><dt>Tricks and wheelies</dt><dd id="rTricks"></dd><dt>Time left</dt><dd id="rTime"></dd><dt>No wipeouts</dt><dd id="rClean"></dd><dt>Best landing</dt><dd id="rBest"></dd><dt class="sum">Score</dt><dd class="sum" id="rTotal"></dd></dl>
+      <button class="go" id="again" type="button">Ride again</button>
+    </div>
+  </section>
+</main>
+<script src="sim.js"></script>
+<script src="draw.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+<script src="world.js"></script>
+<script src="body.js"></script>
+<script src="head.js"></script>
+<script src="limbs.js"></script>
+<script src="rider.js"></script>
+<script src="scene.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
