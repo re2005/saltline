@@ -15,14 +15,17 @@ Play it at https://saltline.automagis.space
 
 Phones get on-screen buttons.
 
+**Ride together:** up to four riders share a room, by invite link or from the public list. Everyone starts at the same moment and the most points win. The others are drawn half see-through, and nobody can knock you off.
+
 ## Work on it
 
 Plain JavaScript with no build step. Three.js comes from cdnjs.
 
 ```bash
-python3 -m http.server 4173   # then open http://localhost:4173
-node --test                   # physics, scoring and body tests
-npx wrangler deploy           # puts it online
+npx wrangler dev --port 4173   # the game with its rooms, on http://localhost:4173
+node --test                    # physics, scoring, body and multiplayer tests
+node server/check.mjs          # the rooms, while the first command runs
+npx wrangler deploy            # puts it online
 ```
 
 - `sim.js`: course, physics, tricks and scoring
@@ -30,3 +33,5 @@ npx wrangler deploy           # puts it online
 - `rider.js`, `body.js`, `head.js`, `limbs.js`: the rider
 - `draw.js`: poses, and the flat view for browsers without WebGL2
 - `game.js`, `audio.js`: controls, screens and sound
+- `net.js`, `party.js`: what riders send each other, and the room screens
+- `server/room.js`: the rooms, on Cloudflare

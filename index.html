@@ -55,6 +55,22 @@ kbd{font:700 17px/1 "Barlow Condensed",sans-serif;background:var(--cream);color:
 .pads button{pointer-events:auto;touch-action:none;min-height:58px;min-width:72px;padding:0 10px;background:rgba(18,40,58,.72);font-size:18px;border:2px solid rgba(255,243,217,.55)}
 .pads button.on{background:var(--teal)}
 .pads .big{grid-column:span 2;min-height:72px;background:rgba(228,87,61,.85);font-size:24px}
+.row button:not(.go){background:var(--teal)}.card .row{margin-top:16px}
+button:disabled{opacity:.5;cursor:default}
+.card p{margin:0 0 14px}#room h2,#rooms h2{font-size:clamp(34px,6vmin,54px);text-shadow:none;margin-bottom:12px;overflow-wrap:anywhere}
+.card ol{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+#list{max-height:30vh;overflow:auto}#list button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgba(255,243,217,.12)}
+#seats li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;min-height:38px;padding:0 12px;border-radius:8px;background:rgba(255,243,217,.1)}
+#seats span,#board span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{font-size:15px;color:#d9cfb8}#seats b{font:700 22px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.free{color:#a9b3b8}#seats .free .dot{background:none;border:2px dashed #7d8b93}
+.dot{display:block;width:14px;height:14px;border-radius:50%}
+.field{display:grid;gap:6px;margin-bottom:14px}.field input{font:600 20px/1.2 Barlow,sans-serif;min-height:48px;width:100%;padding:0 14px;border:0;border-radius:10px;background:var(--cream);color:var(--ink);user-select:text;-webkit-user-select:text}
+.field input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#board{list-style:none;margin:12px 0 0;padding:0;width:max-content;max-width:46vw;display:grid;gap:3px;font-size:clamp(16px,2.6vmin,22px)}
+#board li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.5em;align-items:center;background:rgba(18,40,58,.72);border-radius:6px;padding:.25em .5em}#board .you{background:var(--ink);color:#ffdf86}
+#dots i{width:16px;height:16px;margin:-8px;border-width:3px}
+.tag{position:absolute;left:0;top:0;padding:1px 7px 2px;border-radius:5px;border-bottom:3px solid;background:rgba(18,40,58,.72);font:700 15px/1.2 "Barlow Condensed",sans-serif;white-space:nowrap;pointer-events:none}
 @media(pointer:coarse){.touch .pads{display:flex}#title dl{display:none}#title .touchhelp{display:block}}
 @media(max-height:520px){h1{font-size:44px}.panel{gap:10px;padding-block:10px;align-content:start}#title p.lead{display:none}.card{padding:14px 18px}dl{margin-bottom:12px;gap:5px 14px}.pads button{min-height:48px}.pads .big{min-height:52px}#call{top:24%}}
 @media(max-width:600px){.top button{font-size:16px}#title{align-content:start;padding-top:64px}}
@@ -67,9 +83,11 @@ kbd{font:700 17px/1 "Barlow Condensed",sans-serif;background:var(--cream);color:
   <div id="film"></div>
 
   <div class="hud" id="hud" hidden>
-    <div class="bar"><b id="clock" role="timer" aria-label="Seconds left">100.0</b><div class="track" aria-hidden="true"><i id="dot"></i></div><b id="score" aria-label="Score">0</b></div>
+    <div class="bar"><b id="clock" role="timer" aria-label="Seconds left">100.0</b><div class="track" aria-hidden="true"><span id="dots"></span><i id="dot"></i></div><b id="score" aria-label="Score">0</b></div>
     <div id="call" role="status"></div>
+    <ol id="board" aria-label="Standings"></ol>
   </div>
+  <div id="tags" aria-hidden="true"></div>
   <div class="top"><button id="pause" type="button" hidden>Pause</button><button id="mute" type="button" aria-pressed="false">Sound on</button></div>
 
   <div class="pads" id="pads" hidden>
@@ -89,23 +107,45 @@ kbd{font:700 17px/1 "Barlow Condensed",sans-serif;background:var(--cream);color:
         <dt><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd></dt><dd>Barspin, tailwhip, superman</dd>
       </dl>
       <p class="touchhelp">You pedal by yourself. Hop over obstacles and off ramps, then tap tricks in the air and finish them before you land. Hold Lean back or Lean in to flip. On the ground, a short Lean back is a wheelie.</p>
-      <button class="go" id="start" type="button">Ride</button>
+      <div class="row"><button class="go" id="start" type="button">Ride</button><button id="together" type="button">Ride together</button></div>
+    </div>
+  </section>
+
+  <section class="panel" id="rooms" aria-labelledby="rh" hidden>
+    <div class="card">
+      <h2 id="rh">Ride together</h2>
+      <p>Up to four riders, one start. The most points win, and nobody can knock you off.</p>
+      <p id="roomsNote" role="status"></p>
+      <ol id="list" aria-label="Public rooms"></ol>
+      <div class="row"><button class="go" id="openPrivate" type="button">Open a private room</button><button id="openPublic" type="button">Open a public room</button><button id="roomsBack" type="button">Back</button></div>
+    </div>
+  </section>
+
+  <section class="panel" id="room" aria-labelledby="roomTitle" hidden>
+    <div class="card">
+      <h2 id="roomTitle" aria-live="polite">Your room</h2>
+      <p id="roomKind"></p>
+      <ol id="seats" aria-label="Riders"></ol>
+      <label class="field">Your name<input id="name" maxlength="12" autocomplete="nickname" placeholder="Rider"></label>
+      <p id="roomNote" role="status"></p>
+      <div class="row"><button class="go" id="go" type="button" hidden>Start</button><button id="invite" type="button">Copy invite link</button><button id="leave" type="button">Leave</button></div>
     </div>
   </section>
 
   <section class="panel" id="paused" role="dialog" aria-labelledby="ph" hidden>
-    <div class="card"><h2 id="ph">Paused</h2><div class="row"><button class="go" id="resume" type="button">Keep riding</button><button id="restart" type="button">Start over</button></div></div>
+    <div class="card"><h2 id="ph">Paused</h2><p id="goesOn" hidden>The others ride on, and so does the clock.</p><div class="row"><button class="go" id="resume" type="button">Keep riding</button><button id="restart" type="button">Start over</button><button id="quit" type="button">Menu</button></div></div>
   </section>
 
   <section class="panel" id="done" role="dialog" aria-labelledby="rank" hidden>
     <div class="card">
       <h2 id="rank"></h2><p id="verdict"></p>
       <dl><dt>Tricks and wheelies</dt><dd id="rTricks"></dd><dt>Time left</dt><dd id="rTime"></dd><dt>No wipeouts</dt><dd id="rClean"></dd><dt>Best landing</dt><dd id="rBest"></dd><dt class="sum">Score</dt><dd class="sum" id="rTotal"></dd></dl>
-      <button class="go" id="again" type="button">Ride again</button>
+      <div class="row"><button class="go" id="again" type="button">Ride again</button><button id="menu" type="button">Menu</button></div>
     </div>
   </section>
 </main>
 <script src="sim.js"></script>
+<script src="net.js"></script>
 <script src="draw.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
 <script src="world.js"></script>
@@ -115,6 +155,7 @@ kbd{font:700 17px/1 "Barlow Condensed",sans-serif;background:var(--cream);color:
 <script src="rider.js"></script>
 <script src="scene.js"></script>
 <script src="audio.js"></script>
+<script src="party.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

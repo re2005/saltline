@@ -257,12 +257,11 @@
     return m;
   };
 
-  const build = () => {
-    const t0 = performance.now(); pos = []; nor = []; kind = []; idx = []; const G = new T.Group(), part = {};
-    for (const [name, f] of Object.entries({ shell, face, trim, goggles, strap, peak, chinStrap })) { const a = performance.now(), n = idx.length; f(); part[name] = [(idx.length - n) / 3, Math.round(performance.now() - a)]; }
-    const g = new T.BufferGeometry(); for (const [n, d, s] of [['position', pos, 3], ['normal', nor, 3], ['aK', kind, 4]]) g.setAttribute(n, new T.BufferAttribute(new Float32Array(d), s)); g.setIndex(idx);
-    const o = new T.Mesh(g, paint()); o.castShadow = o.receiveShadow = true; G.add(o);
-    G.userData = { ms: performance.now() - t0, triangles: idx.length / 3, part }; pos = nor = kind = idx = null; return G;
+  let shape; // worked out once, worn by every rider
+  const sculpt = () => {
+    pos = []; nor = []; kind = []; idx = []; for (const f of [shell, face, trim, goggles, strap, peak, chinStrap]) f();
+    const g = new T.BufferGeometry(); for (const [n, d, s] of [['position', pos, 3], ['normal', nor, 3], ['aK', kind, 4]]) g.setAttribute(n, new T.BufferAttribute(new Float32Array(d), s)); g.setIndex(idx); pos = nor = kind = idx = null; return g;
   };
+  const build = () => { const G = new T.Group(), o = new T.Mesh(shape ||= sculpt(), paint()); o.castShadow = o.receiveShadow = true; G.add(o); return G; };
   root.RiderHead = { build };
 })(globalThis);

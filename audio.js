@@ -60,6 +60,7 @@
   };
   const pause = () => { clearInterval(timer); if (ctx) ctx.suspend(); };
   const restart = () => { beat = 0; };
+  const wake = () => ctx?.resume();
   const setMuted = (m) => { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.02); };
   const ride = (speed, rolling) => {
     if (!ctx) return;
@@ -81,5 +82,5 @@
     if (e.type === 'timeup') [7, 3, 0].forEach((k, i) => tone(master, 'triangle', hz(60 + k), hz(60 + k), t + i * 0.2, 0.36, 0.26));
     if (e.type === 'tick') tone(master, 'square', 980, 980, t, 0.05, 0.08);
   };
-  root.Sound = { start, pause, restart, setMuted, ride, event };
+  root.Sound = { start, wake, pause, restart, setMuted, ride, event };
 })(globalThis);

@@ -1,5 +1,5 @@
 // Saltline: the rider's clothed body. Jacket, jeans, neck and wrists are sculpted once as distance fields around a
-// riding pose, turned into meshes, and bent by bones. RiderBody.build() returns { group, pose(J, loose) }.
+// riding pose, turned into meshes, and bent by bones. RiderBody.build() returns { group, pose(J, loose), dress(color) }.
 // Folds are painted into maps laid around the torso, arms and legs: the sculpting pushes the surface out by them and the
 // shader lights them per pixel, so the cloth stays crisp between the vertices. Everything lives in the riding pose, so nothing swims.
 (function (root) {
@@ -330,19 +330,22 @@
     return M;
   };
 
+  let parts; // sculpted and painted once, worn by every rider
+  const sculpt = () => {
+    const MJ = paintJacket(), MD = paintJeans(), J1 = jacket(MJ), D1 = jeans(MD), folds = [MJ.finish(), MD.finish()];
+    const under = (x, y, z) => min(D1(x, y, z), y > 0.85 && x < 0.25 ? J1(x, y, z) : 1), over = (x, y, z) => min(J1(x, y, z), y < 1.25 ? D1(x, y, z) : 1), all = (x, y, z) => min(J1(x, y, z), skin(x, y, z), collar(x, y, z));
+    return { folds, shapes: [body(J1, MJ, [-0.55, 0.86, -0.45, 0.4, 1.62, 0.45], 0.0125, arm, 4, [-0.06, 0.1, 0.062], over, true), body(collar, null, [-0.07, 1.45, -0.12, 0.28, 1.7, 0.12], 0.0072, arm, 4, [-0.06, 0.1, 0.062], all),
+      body(D1, MD, [-0.56, 0.26, -0.31, 0.22, 1.18, 0.31], 0.0124, leg, 8, [-0.1, 0.12, 0.08], under), body(skin, null, [-0.1, 1.0, -0.4, 0.38, 1.8, 0.4], 0.016, arm, 4, [-0.06, 0.1, 0.05], all)] };
+  };
   const build = () => {
-    const group = new T.Group(), t0 = root.performance.now(), MJ = paintJacket(), MD = paintJeans(), t1 = root.performance.now(), J1 = jacket(MJ), D1 = jeans(MD);
-    const under = (x, y, z) => min(D1(x, y, z), y > 0.85 && x < 0.25 ? J1(x, y, z) : 1), over = (x, y, z) => min(J1(x, y, z), y < 1.25 ? D1(x, y, z) : 1);
+    const group = new T.Group(), { folds, shapes } = parts ||= sculpt();
     const thighs = [0, 1, 2, 3].map(() => new T.Vector3()), says = () => ({ uBend: new T.Vector4(1, 1, 1, 1), uTrunk: new T.Vector2(1, 1), uThigh: thighs }), onJacket = says(), onJeans = says();
-    const canvas = cloth('jacket', '#c48a1c', MJ.finish(), onJacket, arm.p.L), geo = [[body(J1, MJ, [-0.55, 0.86, -0.45, 0.4, 1.62, 0.45], 0.0125, arm, 4, [-0.06, 0.1, 0.062], over, true), canvas],
-      [body(collar, null, [-0.07, 1.45, -0.12, 0.28, 1.7, 0.12], 0.0072, arm, 4, [-0.06, 0.1, 0.062], (x, y, z) => min(J1(x, y, z), skin(x, y, z), collar(x, y, z))), canvas],
-      [body(D1, MD, [-0.56, 0.26, -0.31, 0.22, 1.18, 0.31], 0.0124, leg, 8, [-0.1, 0.12, 0.08], under), cloth('jeans', '#314461', MD.finish(), onJeans, leg.p.L)],
-      [body(skin, null, [-0.1, 1.0, -0.4, 0.38, 1.8, 0.4], 0.016, arm, 4, [-0.06, 0.1, 0.05], (x, y, z) => min(J1(x, y, z), skin(x, y, z), collar(x, y, z))), cloth('skin', '#9a6c52', null, says(), 9)]];
+    const canvas = cloth('jacket', '#c48a1c', folds[0], onJacket, arm.p.L), stuff = [canvas, canvas, cloth('jeans', '#314461', folds[1], onJeans, leg.p.L), cloth('skin', '#9a6c52', null, says(), 9)];
     // Each bone's matrix carries the cloth straight from the sculpting pose to the new one, so its own inverse is the identity.
     const bones = [...Array(20)].map(() => { const b = new T.Bone(); b.matrixAutoUpdate = false; group.add(b); return b; }), sk = new T.Skeleton(bones, bones.map(() => new T.Matrix4()));
     const shade = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); // the jacket's shadow is draped as the jacket is
     shade.onBeforeCompile = (p) => { p.uniforms.uJoint = { value: arm.p.L }; for (const k in onJacket) p.uniforms[k] = { value: onJacket[k] }; p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aF.y > 0.) { vec3 n = vec3(0., 0., 1.); drape(transformed, n); }'); };
-    for (const [g, m] of geo) { const o = new T.SkinnedMesh(g, m); o.castShadow = o.receiveShadow = true; if (m === canvas) o.customDepthMaterial = shade; o.frustumCulled = false; o.bind(sk, new T.Matrix4()); group.add(o); }
+    for (const [i, m] of stuff.entries()) { const o = new T.SkinnedMesh(shapes[i], m); o.castShadow = o.receiveShadow = true; if (m === canvas) o.customDepthMaterial = shade; o.frustumCulled = false; o.bind(sk, new T.Matrix4()); group.add(o); }
 
     // Carry bone i from its frame at rest (turned al in the riding plane, tilted ta out of it, at o) to a new one.
     const put = (i, al0, ta0, o, sz, x, y, z, al, ta, st) => {
@@ -375,8 +378,7 @@
       onJeans.uBend.set(min(kA, 0.7), min(kB, 0.7), fold(1 + upA * 0.6), fold(1 + upB * 0.6)); onJeans.uTrunk.set(fold(1 + (upA + upB) * 0.3), 1);
       thighs[0].set(J.hip.x, J.hip.y, 0.09); thighs[1].set(J.knA.x, J.knA.y, zA); thighs[2].set(J.hip.x, J.hip.y, -0.09); thighs[3].set(J.knB.x, J.knB.y, -zB);
     };
-    group.userData = { paintMs: t1 - t0, buildMs: root.performance.now() - t0, triangles: geo.map(([g]) => g.index.count / 3) };
-    return { group, pose };
+    return { group, pose, dress: (color) => canvas.color.set(color) };
   };
   root.RiderBody = { build };
 })(globalThis);

@@ -1,6 +1,21 @@
 name = "saltline"
+main = "server/room.js"
 compatibility_date = "2026-12-01"
 routes = [{ pattern = "saltline.automagis.space", custom_domain = true }]   # Cloudflare creates the DNS record and certificate
 
 [assets]
 directory = "."   # .assetsignore decides which files go online
+binding = "ASSETS"
+run_worker_first = ["/ws", "/rooms"]   # everything else is a plain file
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Lobby"]

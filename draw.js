@@ -521,9 +521,10 @@
     c.beginPath(); c.moveTo(-0.08, -0.05); c.lineTo(0.05, -0.06); c.quadraticCurveTo(0.19, -0.02, 0.19, 0.045); c.lineTo(-0.085, 0.045); c.closePath(); c.fillStyle = col; c.fill(); c.strokeStyle = '#1a1420'; c.lineWidth = 0.018; c.stroke();
     line(0.022, '#e4573d', P(-0.08, 0.04), P(0.185, 0.04)); c.restore();
   };
+  let coat = '#f2b632';
   const rider = (J, flap) => {
     c.lineCap = c.lineJoin = 'round';
-    const teal = '#234a6b', jacket = '#f2b632';
+    const teal = '#234a6b', jacket = coat;
     limb(0.085, '#c58d1c', null, J.sh, J.elB, J.haB); disc(J.haB.x, J.haB.y, 0.055, '#b5412c');
     limb(0.14, '#183450', null, J.hip, J.knB, J.ftB); shoe(J.ftB, J.knB, '#c9bda6');
     limb(0.155, teal, 'rgba(150,205,225,.55)', J.hip, J.knA, J.ftA); shoe(J.ftA, J.knA, '#fff6e0');
@@ -544,6 +545,13 @@
     c.restore();
   };
 
+  const TRUNK = 0.55; // hip to shoulder, metres
+  const STICKS = [['hip', 'sh', TRUNK], ['sh', 'head', 0.3], ['hip', 'head', 0.81], ['sh', 'elA', 0.31], ['elA', 'haA', 0.3], ['sh', 'elB', 0.31], ['elB', 'haB', 0.3], ['hip', 'knA', 0.46], ['knA', 'ftA', 0.47], ['hip', 'knB', 0.46], ['knB', 'ftB', 0.47]];
+  const FOLDS = [['hip', 'ftA', 0.35], ['hip', 'ftB', 0.35], ['sh', 'haA', 0.25], ['sh', 'haB', 0.25], ['sh', 'knA', 0.4], ['sh', 'knB', 0.4]]; // never closer than this: how far a body folds
+  const LINKS = [...STICKS, ...FOLDS.map((f) => [...f, true])];
+  const BENDS = [['sh', 'hip', 'knA', -1], ['sh', 'hip', 'knB', -1], ['hip', 'knA', 'ftA', 1], ['hip', 'knB', 'ftB', 1], ['sh', 'elA', 'haA', -1], ['sh', 'elB', 'haB', -1]]; // the side each hip, knee and elbow bends to
+  // ---- One rider's pose and tumble. Everyone on the track has their own -----------------------------------
+  const makeRig = () => {
   const pose = { k: 0, lean: 0, pull: 0, tuck: 0, open: 0, look: 0, roll: 0, squash: 0 };
   // Eases the body toward what the ride asks of it. A flip has three parts: pull back (or throw forward), tuck while
   // upside down, then open up with the eyes on the landing. Otherwise the head stays level while the bike tilts under it.
@@ -557,7 +565,6 @@
     const level = -0.6 * clamp(Math.atan2(Math.sin(ang), Math.cos(ang)), -0.8, 1.1), eyes = back ? 0.5 * pull + 0.65 * tuck - 0.35 * open : -0.45 * pull - 0.5 * tuck + 0.3 * open;
     to('look', level * (1 - flip) + eyes, 9);
   };
-  const TRUNK = 0.55; // hip to shoulder, metres
   const arc = (t) => Math.sin(Math.PI * clamp(t)) ** 0.6;
   const trickAt = (r) => (r.trick ? clamp(r.trick.t / S.TRICKS[r.trick.id].dur / S.HOME) : 0); // 0 to 1, done by the time the trick can be landed
   const trickTurn = (r) => { const t = trickAt(r); return t * t * (3 - 2 * t) * TAU; };
@@ -586,10 +593,6 @@
   };
 
   // ---- Wipeouts: loose points joined by sticks, and a bike that tumbles on its own ------------------------
-  const STICKS = [['hip', 'sh', TRUNK], ['sh', 'head', 0.3], ['hip', 'head', 0.81], ['sh', 'elA', 0.31], ['elA', 'haA', 0.3], ['sh', 'elB', 0.31], ['elB', 'haB', 0.3], ['hip', 'knA', 0.46], ['knA', 'ftA', 0.47], ['hip', 'knB', 0.46], ['knB', 'ftB', 0.47]];
-  const FOLDS = [['hip', 'ftA', 0.35], ['hip', 'ftB', 0.35], ['sh', 'haA', 0.25], ['sh', 'haB', 0.25], ['sh', 'knA', 0.4], ['sh', 'knB', 0.4]]; // never closer than this: how far a body folds
-  const LINKS = [...STICKS, ...FOLDS.map((f) => [...f, true])];
-  const BENDS = [['sh', 'hip', 'knA', -1], ['sh', 'hip', 'knB', -1], ['hip', 'knA', 'ftA', 1], ['hip', 'knB', 'ftB', 1], ['sh', 'elA', 'haA', -1], ['sh', 'elB', 'haB', -1]]; // the side each hip, knee and elbow bends to
   let doll = null;
   const floorAt = (x) => { const w = inWater(x); return w ? w.level - 0.35 : S.height(clamp(x, 0, S.END)); };
   const startDoll = (run, e) => {
@@ -633,6 +636,17 @@
       if (b.y < f) { b.y = f; b.vy = Math.abs(b.vy) * 0.42; b.vx *= 0.75; b.w *= 0.6; }
     }
   };
+  const drop = () => { doll = null; };
+  let air = false;
+  // A rival comes in as states, not events: falls and landings are read from how they change.
+  const follow = (r) => {
+    if (r.state === 'down' && r.fall) { if (!doll) startDoll(r, r.fall); } else if (r.state !== 'timeup') drop();
+    if (air && !r.air) pose.squash = 0.35;
+    air = r.air;
+  };
+  return { pose, settle, body, bikeLook, trickTurn, startDoll, stepDoll, drop, follow, get doll() { return doll; } };
+  };
+  const mine = makeRig(), { pose } = mine;
 
   // ---- Particles ----------------------------------------------------------------------------------------
   let bits = [];
@@ -641,9 +655,9 @@
   const event = (e, r) => {
     if (e.type === 'land') { pose.squash = clamp(0.35 + e.hard * 0.05); puff(e.x, e.y, 6 + e.hard * 1.6, { dir: Math.PI / 2, fan: 2.6, speed: 1.5 + e.hard * 0.14, life: 0.6, r: 0.16, g: 1, cols: dust(), grow: 0.5, wide: 1.2 }); if (!calm) cam.shake = e.hard * 0.008; }
     if (e.type === 'hop') pose.squash = 0;
-    if (e.type === 'bail') { startDoll(r, e); if (!calm) cam.shake = 0.28; cheer = 0; if (e.why !== 'water') puff(e.x, e.y + 0.3, 30, { dir: 1.2, fan: 2.8, speed: 4, life: 0.9, r: 0.2, g: 5, cols: e.why === 'crate' ? ['#f0b93a', '#7a4320', '#ffdf86'] : dust(), flat: e.why === 'crate' }); }
+    if (e.type === 'bail') { mine.startDoll(r, e); if (!calm) cam.shake = 0.28; cheer = 0; if (e.why !== 'water') puff(e.x, e.y + 0.3, 30, { dir: 1.2, fan: 2.8, speed: 4, life: 0.9, r: 0.2, g: 5, cols: e.why === 'crate' ? ['#f0b93a', '#7a4320', '#ffdf86'] : dust(), flat: e.why === 'crate' }); }
     if (e.type === 'bail' && inWater(e.x)) puff(e.x, inWater(e.x).level, 70, { dir: Math.PI / 2, fan: 1.1, speed: 8, life: 1.1, r: 0.11, g: 16, cols: ['#e9fbff', '#9fe0ea', '#ffffff'], wide: 1.4 });
-    if (e.type === 'respawn') { doll = null; puff(e.x, e.y + 0.5, 22, { dir: 1.5, fan: 6.2, speed: 2.5, life: 0.5, r: 0.14, g: 0, cols: ['#fff6e0', '#8fe0d8'], grow: 0.4 }); }
+    if (e.type === 'respawn') { mine.drop(); puff(e.x, e.y + 0.5, 22, { dir: 1.5, fan: 6.2, speed: 2.5, life: 0.5, r: 0.14, g: 0, cols: ['#fff6e0', '#8fe0d8'], grow: 0.4 }); }
     if (e.type === 'score' && e.pts >= 300) cheer = Math.min(1, cheer + e.pts / 2500);
     if (e.type === 'score' && e.pts >= 1800) puff(e.x, e.y + 1.2, 40, { dir: Math.PI / 2, fan: 3.4, speed: 6.5, life: 1.5, r: 0.09, g: 6, cols: SHIRTS, flat: true, vx: 6 });
     if (e.type === 'finish') { cheer = 1; for (const k of [-2.6, 2.6]) puff(e.x + k, e.y + 4.5, 110, { dir: Math.PI / 2, fan: 2.6, speed: 9, life: 3, r: 0.1, g: 5, cols: SHIRTS, flat: true, vx: 4 }); }
@@ -659,16 +673,43 @@
     c.globalAlpha = 1;
   };
 
+  // ---- Riders on the track ------------------------------------------------------------------------------
+  const speedOf = (r) => (r.state === 'timeup' ? 0 : r.air ? Math.hypot(r.vx, r.vy) : r.v);
+  const seat = (g, r, at, dt, brake, on) => { // one rider and bike, on the track or thrown off it
+    const { doll } = g, speed = speedOf(r); g.pose.roll += (speed * dt) / 0.3; g.settle(r, at.ang, dt, brake);
+    if (doll) {
+      const b = doll.bike, J = {}; for (const n in doll.pts) J[n] = P(doll.pts[n].x - cam.x, -(doll.pts[n].y - cam.y));
+      c.save(); c.translate(X(b.x), Y(b.y)); c.scale(ppm, ppm); c.translate(0, -0.3); c.rotate(-b.a); c.translate(0, 0.3); doll.look.roll += dt * 9; bike(doll.look); c.restore();
+      c.save(); c.translate(X(cam.x), Y(cam.y)); c.scale(ppm, ppm); rider(J, 0.05); c.restore();
+    } else {
+      const p = on || S.stance(r, at); c.save(); c.translate(X(p.x), Y(p.y)); c.scale(ppm, ppm); c.rotate(-p.ang);
+      const J = g.body(r); bike(g.bikeLook(r)); rider(J, Math.sin(time * 22) * 0.035 * clamp(speed / 10)); c.restore();
+    }
+  };
+  // The others: each drawn whole on a sheet of its own, tinted, and laid down half see-through.
+  const ghosts = []; let sheet;
+  const rivals = (list, dt) => {
+    for (const q of list) {
+      const g = ghosts[q.slot] ||= makeRig(), r = q.run; g.follow(r); if (g.doll) g.stepDoll(dt);
+      const x = X(g.doll ? g.doll.pts.hip.x : r.x), y = Y(g.doll ? g.doll.pts.hip.y + 0.9 : r.y + 2.1); q.tag = { x: x * (canvas.clientWidth / W), y: y * (canvas.clientHeight / H) };
+      if (x < -3 * ppm || x > W + 3 * ppm) continue;
+      sheet ||= document.createElement('canvas').getContext('2d'); if (sheet.canvas.width !== W || sheet.canvas.height !== H) { sheet.canvas.width = W; sheet.canvas.height = H; }
+      const page = c; c = sheet; c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); seat(g, r, r, dt, false);
+      c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.5; c.fillStyle = root.Net.SEATS[q.slot].css; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+      c = page; c.globalAlpha = 0.45; c.drawImage(sheet.canvas, 0, 0); c.globalAlpha = 1;
+    }
+  };
+
   // ---- One frame ----------------------------------------------------------------------------------------
   // `at` is the run's position blended between its last two steps, so motion is even at any refresh rate.
   const frame = (r, at, dt, o) => {
     time += dt; calm = o.calm;
-    const ease = (v, to, rate) => v + (to - v) * (1 - Math.exp(-rate * dt)), down = (r.state === 'down' || r.state === 'timeup') && doll, speed = r.state === 'timeup' ? 0 : r.air ? Math.hypot(r.vx, r.vy) : r.v;
-    if (down) stepDoll(dt); else doll = null;
+    const ease = (v, to, rate) => v + (to - v) * (1 - Math.exp(-rate * dt)), down = (r.state === 'down' || r.state === 'timeup') && mine.doll, speed = speedOf(r);
+    if (down) mine.stepDoll(dt); else mine.drop();
     cheer = Math.max(r.state === 'done' ? 0.8 : 0, cheer - dt * 0.35);
 
-    const tx = down ? doll.pts.hip.x : at.x;
-    if (Math.abs(tx - cam.last) > 1.5) cam.off = cam.x - tx;
+    const tx = down ? mine.doll.pts.hip.x : at.x;
+    if (Math.abs(tx - cam.last) > 1.5 + speed * dt) cam.off = cam.x - tx;
     cam.last = tx; cam.off *= Math.exp(-5 * dt); cam.x = tx + cam.off;
     const portrait = H > W, high = at.y - Math.max(S.height(at.x), base(at.x));
     cam.fx = ease(cam.fx, o.title ? (portrait ? 0.42 : 0.66) : 0.3, 2.4);
@@ -694,23 +735,14 @@
     const gx = X(at.x), gy = Y(S.height(at.x));
     if (!inWater(at.x) && !down) { const k = clamp(1 - high / 9, 0.25); c.beginPath(); c.ellipse(gx, gy + ppm * 0.03, ppm * 0.75 * (0.6 + 0.4 * k), ppm * 0.1, -Math.atan(S.slope(at.x)), 0, TAU); c.fillStyle = css(raw.deep, 0.5 * k); c.fill(); }
 
-    pose.roll += (speed * dt) / 0.3;
-    settle(r, at.ang, dt, o.brake);
-    if (down) {
-      const b = doll.bike;
-      c.save(); c.translate(X(b.x), Y(b.y)); c.scale(ppm, ppm); c.translate(0, -0.3); c.rotate(-b.a); c.translate(0, 0.3); doll.look.roll += dt * 9; bike(doll.look); c.restore();
-      const J = {}; for (const n in doll.pts) J[n] = P(doll.pts[n].x - cam.x, -(doll.pts[n].y - cam.y));
-      c.save(); c.translate(X(cam.x), Y(cam.y)); c.scale(ppm, ppm); rider(J, 0.05); c.restore();
-    } else {
-      const p = o.on || S.stance(r, at); c.save(); c.translate(X(p.x), Y(p.y)); c.scale(ppm, ppm); c.rotate(-p.ang);
-      const J = body(r); bike(bikeLook(r)); rider(J, Math.sin(time * 22) * 0.035 * clamp(speed / 10)); c.restore();
-      if (!r.air && speed > 7 && Math.random() < dt * speed * 1.4) puff(at.x - 0.55, at.y + 0.05, 1, { dir: 2.4, fan: 1, speed: 1.2, life: 0.5, r: 0.07, g: 0.5, cols: dust(), grow: 0.3 });
-    }
+    rivals(o.rivals || [], dt);
+    seat(mine, r, at, dt, o.brake, o.on);
+    if (!down && !r.air && speed > 7 && Math.random() < dt * speed * 1.4) puff(at.x - 0.55, at.y + 0.05, 1, { dir: 2.4, fan: 1, speed: 1.2, life: 0.5, r: 0.07, g: 0.5, cols: dust(), grow: 0.3 });
     particles(dt); grassFront(v); foreground();
   };
-  const reset = () => { doll = null; bits = []; cam.shake = 0; cam.off = 0; cam.last = 3; cheer = 0; pose.squash = 0; };
+  const reset = () => { mine.drop(); bits = []; cam.shake = 0; cam.off = 0; cam.last = 3; cheer = 0; pose.squash = 0; };
 
   // The 3D view poses the same rider and tumbles the same doll.
-  const rig = { REAR, FRONT, BB, HEAD, GRIP, pose, settle, body, pedal, trickTurn, startDoll, stepDoll, drop: () => { doll = null; }, get doll() { return doll; } };
-  root.Draw = { init, resize, frame, event, reset, rig };
+  const rig = Object.assign(mine, { REAR, FRONT, BB, HEAD, GRIP, pedal });
+  root.Draw = { init, resize, frame, event, reset, rig, makeRig, dress: (slot) => { coat = root.Net.SEATS[slot].css; } };
 })(globalThis);

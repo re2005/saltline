@@ -26,7 +26,7 @@
   // ---- Rider: clothed body (body.js), helmet (head.js), gloves and shoes (limbs.js) put on one set of joints -----
   const makeRider = () => {
     const { glove, shoe, placeHand, placeFoot } = root.RiderLimbs, G = new T.Group(), body = root.RiderBody.build(), head = root.RiderHead.build(), K = {};
-    const hands = [1, -1].map(glove), feet = [1, -1].map(shoe); G.add(body.group, head, ...hands, ...feet); G.tilt = [0, 0]; // tilt: how far each foot tips its pedal
+    const hands = [1, -1].map(glove), feet = [1, -1].map(shoe); G.add(body.group, head, ...hands, ...feet); G.dress = body.dress; G.tilt = [0, 0]; // tilt: how far each foot tips its pedal
     G.pose = (J, loose) => { // J: joints with y up; loose: thrown, so arms and legs splay
       Object.assign(K, J);
       for (const [i, k, a] of [[0, 1, 'A'], [1, -1, 'B']]) {

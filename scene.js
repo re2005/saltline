@@ -75,7 +75,7 @@
   const dust = () => (cam.x > World.PIER ? ['#8d7f70', '#a39686'] : cam.x > World.CANNERY ? ['#8f8378', '#a2968a'] : ['#a07a55', '#b8946c']);
 
   // ---- Camera, sun and one frame --------------------------------------------------------------------------
-  let canvas, renderer, scene, camera, sun, bike, rider, W = 1, H = 1, ready = false, use3d = false, time = 0, calm = false, quality = 1, slow = 0, seen = 0, warmed = 0, before = 0, stuck = false, shade;
+  let canvas, renderer, scene, camera, sun, me, worn = null, W = 1, H = 1, ready = false, use3d = false, time = 0, calm = false, quality = 1, slow = 0, seen = 0, warmed = 0, before = 0, stuck = false, shade;
   const cam = { x: 3, y: 37.4, off: 0, last: 3, fx: 0.68, fy: 0.73, zoom: 1.5, shake: 0 }, touch = root.matchMedia('(pointer: coarse)').matches;
   const resize = () => {
     if (!use3d) return flat.resize();
@@ -98,7 +98,7 @@
   const build = async () => {
     World.build(scene, renderer, !touch);
     sun = new T.DirectionalLight('#ffffff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; Object.assign(sun.shadow.camera, { near: 1, far: 170 }); scene.add(sun, sun.target);
-    bike = makeBike(); rider = root.Rider.build(); scene.add(bike, rider, makeCloud());
+    const bike = makeBike(), rider = root.Rider.build(); me = { rig, bike, rider, shown, z: 0 }; if (worn !== null) dress(worn); scene.add(bike, rider, makeCloud());
     shade = new T.Mesh(new T.PlaneGeometry(2.4, 0.9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: World.softDot(), color: '#000000', transparent: true, depthWrite: false })); scene.add(shade);
     // Draw everything once now, so no shader is compiled in the middle of a ride.
     World.update(scene, renderer, sun, camera, cam.x, 0); const was = []; scene.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
@@ -115,8 +115,8 @@
   };
   // Where the bike is drawn. Take-off and landing change its place or angle in one step of the physics; here the
   // difference is carried over and eased out, so the back wheel touches first and the front comes down after it.
-  const shown = { x: 0, y: 0, ang: 0, atX: 1e9, atY: 0, air: false, takeoffs: 0, dx: 0, dy: 0, tip: 0 };
-  const place = (r, p, dt) => {
+  const standing = () => ({ x: 0, y: 0, ang: 0, atX: 1e9, atY: 0, air: false, takeoffs: 0, dx: 0, dy: 0, tip: 0 }), shown = standing();
+  const place = (shown, r, p, dt) => {
     const at = { x: p.x, y: p.y, ang: p.ang }, put = () => (r.air ? S.stance(r, { ...at, ang: p.ang + shown.tip }) : S.stance(r, at, shown.tip));
     if (Math.abs(p.x - shown.atX) > 1.5) shown.dx = shown.dy = shown.tip = 0;
     else if (r.air !== shown.air || r.takeoffs !== shown.takeoffs) { // the count also catches a landing and a new take-off inside one frame
@@ -127,19 +127,55 @@
     const q = put(); q.x += shown.dx; q.y += shown.dy; q.y += S.sunk(q);
     return Object.assign(shown, { x: q.x, y: q.y, ang: q.ang, atX: p.x, atY: p.y, air: r.air, takeoffs: r.takeoffs });
   };
-  const turnOf = (r, id) => (r.trick?.id === id ? rig.trickTurn(r) : 0);
   const M = new T.Matrix4(), M2 = new T.Matrix4();
 
+  // Puts one rider and bike where their ride says: on the track, or tumbling off it. z: their lane, nearer the camera when higher.
+  const seat = ({ rig, bike, rider, shown, z }, r, at0, dt, brake) => {
+    const { doll } = rig, on = doll ? null : place(shown, r, at0, dt), J = {}, turn = (id) => (r.trick?.id === id ? rig.trickTurn(r) : 0); rig.pose.roll += (speedOf(r) * dt) / 0.3; rig.settle(r, on ? on.ang : 0, dt, brake);
+    if (doll) {
+      const { bike: b, pts, look } = doll, tx = pts.hip.x; look.roll += dt * 9; bike.pose(look.roll, look.crank, 0, 0.5 * Math.sin(b.a * 2), rider.tilt);
+      M.makeTranslation(b.x, b.y + 0.3, z).multiply(M2.makeRotationZ(b.a)).multiply(M2.makeRotationX(0.35 * Math.sin(b.a * 1.3))).multiply(M2.makeTranslation(0, -0.3, 0)); M.decompose(bike.position, bike.quaternion, bike.scale);
+      for (const n in pts) J[n] = { x: pts[n].x - tx, y: pts[n].y - at0.y }; rider.position.set(tx, at0.y, z + 0.25); rider.quaternion.identity(); rider.pose(J, true);
+    } else {
+      M.makeTranslation(on.x, on.y, z).multiply(M2.makeRotationZ(on.ang));
+      for (const g of [bike, rider]) M.decompose(g.position, g.quaternion, g.scale);
+      const b = rig.body(r, 0); for (const n in b) J[n] = { x: b[n].x, y: -b[n].y }; J.look = rig.pose.look; rider.pose(J, false); bike.pose(rig.pose.roll, r.crank, turn('whip'), turn('bars'), rider.tilt);
+    }
+  };
+  const speedOf = (r) => (r.state === 'timeup' ? 0 : r.air ? Math.hypot(r.vx, r.vy) : r.v);
+
+  // ---- The others: the same rider and bike in one plain colour, half see-through, in lanes behind yours ---
+  const ghosts = [], LANES = [-0.7, -1.2, -1.7], FADE = 0.55;
+  const hide = new T.MeshBasicMaterial({ colorWrite: false, transparent: true }); // drawn first, so that only the front of a ghost shows and not its insides
+  const makeGhost = (slot) => {
+    const g = { bike: makeBike(), rider: root.Rider.build(), rig: flat.makeRig(), shown: standing(), all: new T.Group(), shade: shade.clone() }, [body, head] = g.rider.children, coat = body.children.find((m) => m.isMesh).material;
+    const see = (color) => new T.MeshStandardMaterial({ color, roughness: 0.7, transparent: true, opacity: FADE, depthWrite: false }), tint = see(root.Net.SEATS[slot].coat), dark = see('#56616a'), parts = [];
+    for (const o of [g.bike, g.rider]) o.traverse((m) => m.isMesh && parts.push(m));
+    for (const m of parts) {
+      m.material = m.material === coat || m.parent === head ? tint : dark; m.castShadow = m.receiveShadow = false; m.renderOrder = 3;
+      const first = m.clone(); first.material = hide; first.renderOrder = 2; first.morphTargetInfluences = m.morphTargetInfluences; m.parent.add(first);
+    }
+    g.shade.material = shade.material.clone(); g.all.add(g.bike, g.rider, g.shade); scene.add(g.all); return g;
+  };
+  const rivals = (list, dt) => {
+    for (const g of ghosts) if (g) g.all.visible = false;
+    list.forEach((q, i) => {
+      const g = ghosts[q.slot] ||= makeGhost(q.slot), r = q.run; g.z = LANES[i]; g.all.visible = true; g.rig.follow(r); if (g.rig.doll) { g.rig.stepDoll(dt); g.shown.atX = 1e9; } seat(g, r, r, dt, false); ground(g.shade, r, g.rig.doll, g.z, 0.35);
+      const hip = g.rig.doll?.pts.hip; goal.set(hip ? hip.x : r.x, hip ? hip.y + 0.9 : r.y + 2.1, g.z).project(camera); q.tag = { x: ((goal.x + 1) / 2) * W, y: ((1 - goal.y) / 2) * H };
+    });
+  };
+  const ground = (shade, p, down, z, k) => { const gy = S.height(p.x); shade.visible = !down && !World.inWater(p.x); shade.position.set(p.x, gy + 0.03, z); shade.rotation.z = Math.atan(S.slope(p.x)); shade.material.opacity = k / (1 + 0.5 * Math.max(0, p.y - gy)); };
+
   const frame = (r, at0, dt, o) => {
-    if (!use3d) return flat.frame(r, at0, dt, { ...o, on: place(r, at0, dt) });
+    if (!use3d) return flat.frame(r, at0, dt, { ...o, on: place(shown, r, at0, dt) });
     if (!ready) return;
-    time += dt; calm = o.calm; const { pose } = rig, ease = (v, to, rate) => v + (to - v) * (1 - Math.exp(-rate * dt));
-    const down = (r.state === 'down' || r.state === 'timeup') && rig.doll, speed = r.state === 'timeup' ? 0 : r.air ? Math.hypot(r.vx, r.vy) : r.v;
+    time += dt; calm = o.calm; const ease = (v, to, rate) => v + (to - v) * (1 - Math.exp(-rate * dt));
+    const down = (r.state === 'down' || r.state === 'timeup') && rig.doll, speed = speedOf(r);
     if (down) rig.stepDoll(dt); else rig.drop();
 
     // Camera: beside the track, a little above it, turned slightly the way the bike is going.
     const tx = down ? rig.doll.pts.hip.x : at0.x, portrait = H > W, high = at0.y - Math.max(S.height(at0.x), World.base(at0.x));
-    if (Math.abs(tx - cam.last) > 1.5) cam.off = cam.x - tx; cam.last = tx; cam.off *= Math.exp(-5 * dt); cam.x = tx + cam.off;
+    if (Math.abs(tx - cam.last) > 1.5 + speed * dt) cam.off = cam.x - tx; cam.last = tx; cam.off *= Math.exp(-5 * dt); cam.x = tx + cam.off;
     cam.fx = ease(cam.fx, o.title ? (portrait ? 0.5 : clamp((1.05 * W + 440) / (2 * W), 0.6, 0.84)) : 0.3, 2.4); cam.fy = ease(cam.fy, portrait ? (o.title ? 0.84 : 0.6) : 0.73, 2.4); // on the title, clear of its card
     cam.zoom = ease(cam.zoom, o.title ? 1.75 : 1.16 - clamp(speed / 20) * 0.16 - clamp(high / 7) * 0.26, 3);
     const mid = World.level(cam.x + 3); cam.y = Math.abs(cam.y - at0.y) > 14 ? at0.y : ease(cam.y, lerp(mid, Math.max(mid - 2, at0.y), down ? 0.2 : 0.3), 5); cam.shake = Math.max(0, cam.shake - dt * 0.8);
@@ -148,19 +184,8 @@
     camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.position.set(cx - Math.sin(yaw) * D + sx, cy + Math.sin(pitch) * D + sy, Math.cos(yaw) * D); camera.lookAt(cx + sx, cy + sy, 0);
     World.update(scene, renderer, sun, camera, cam.x, dt); aimSun(cx, cam.y, Math.ceil((wide + 7) / 4) * 4);
 
-    pose.roll += (speed * dt) / 0.3; const on = down ? null : place(r, at0, dt); rig.settle(r, on ? on.ang : 0, dt, o.brake);
-    const J = {};
-    if (down) {
-      const { bike: b, pts, look } = rig.doll; look.roll += dt * 9; bike.pose(look.roll, look.crank, 0, 0.5 * Math.sin(b.a * 2), rider.tilt);
-      M.makeTranslation(b.x, b.y + 0.3, 0).multiply(M2.makeRotationZ(b.a)).multiply(M2.makeRotationX(0.35 * Math.sin(b.a * 1.3))).multiply(M2.makeTranslation(0, -0.3, 0)); M.decompose(bike.position, bike.quaternion, bike.scale);
-      for (const n in pts) J[n] = { x: pts[n].x - tx, y: pts[n].y - at0.y }; rider.position.set(tx, at0.y, 0.25); rider.quaternion.identity(); rider.pose(J, true);
-    } else {
-      M.makeTranslation(on.x, on.y, 0).multiply(M2.makeRotationZ(on.ang));
-      for (const g of [bike, rider]) M.decompose(g.position, g.quaternion, g.scale);
-      const b = rig.body(r, 0); for (const n in b) J[n] = { x: b[n].x, y: -b[n].y }; J.look = pose.look; rider.pose(J, false); bike.pose(pose.roll, r.crank, turnOf(r, 'whip'), turnOf(r, 'bars'), rider.tilt);
-      if (!r.air && speed > 6 && Math.random() < dt * speed * 2.2) puff(at0.x - 0.55, at0.y + 0.04, 1, { dir: 2.5, fan: 1, speed: 1.1, life: 0.9, r: 0.07, g: -0.3, cols: dust(), grow: 0.42, a: 0.16 });
-    }
-    const gy = S.height(at0.x); shade.visible = !down && !World.inWater(at0.x); shade.position.set(at0.x, gy + 0.03, 0); shade.rotation.z = Math.atan(S.slope(at0.x)); shade.material.opacity = 0.65 / (1 + 0.5 * Math.max(0, at0.y - gy));
+    camera.updateMatrixWorld(); rivals(o.rivals || [], dt); seat(me, r, at0, dt, o.brake); ground(shade, at0, down, 0, 0.65);
+    if (!down && !r.air && speed > 6 && Math.random() < dt * speed * 2.2) puff(at0.x - 0.55, at0.y + 0.04, 1, { dir: 2.5, fan: 1, speed: 1.1, life: 0.9, r: 0.07, g: -0.3, cols: dust(), grow: 0.42, a: 0.16 });
     stepBits(dt); cloud.material.uniforms.uScale.value = (renderer.getPixelRatio() * H) / (2 * tan);
     // Hold the frame rate: when it stays under about 45 a second, draw fewer pixels. If that gains nothing, the screen itself is slow: go back.
     if (dt > 0 && !stuck && document.hasFocus() && ++warmed > 90) {
@@ -191,7 +216,8 @@
     if (e.type === 'respawn') { rig.drop(); puff(e.x, e.y + 0.3, 14, { dir: 1.5, fan: 6.2, speed: 1.4, life: 0.8, r: 0.16, g: 0, cols: dust(), grow: 0.6, a: 0.2 }); }
     if (e.type === 'finish') for (const k of [-2, 2]) puff(e.x + k, e.y + 4.6, 130, { dir: Math.PI / 2, fan: 2.6, speed: 7, life: 3.4, r: 0.035, g: 3.2, cols: PAPER, vx: 4, deep: 3, a: 1, hard: true });
   };
+  const dress = (slot) => { worn = slot; flat.dress(slot); me?.rider.dress(root.Net.SEATS[slot].coat); }; // your own jacket, in the colour the others see you in
   const reset = () => { flat.reset(); bits.length = 0; cam.shake = cam.off = 0; cam.last = 3; if (use3d && cam.x > 60) { cam.x = 3; cam.y = S.height(3); } };
 
-  root.Draw = { init, resize, frame, event, reset, rig, get ready() { return ready || !use3d; } };
+  root.Draw = { init, resize, frame, event, reset, dress, rig, get ready() { return ready || !use3d; } };
 })(globalThis);
